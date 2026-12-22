@@ -1,0 +1,28 @@
+# Model and generated artifacts
+models/BM1684X/*.bmodel
+models/
+assets/
+deliver_*/
+*.tar.gz
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.mlir
+*.bmodel
+*.npz
+*.npy
+*.bin
+*.prototxt
+*.profile
+*.bmodel.json
+*.ref_files.json
+*.layer_group_config.json
+*.layer_group_cache.json
+
+# Build and Python caches
+cpp/build-host/
+cpp/build-aarch64/
+build/
+__pycache__/
+*.pyc
