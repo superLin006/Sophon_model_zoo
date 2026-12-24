@@ -16,5 +16,5 @@ docker run --rm \
       -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
       -DSOPHON_SDK=/workspace/0_Toolkits/soc-sdk-sp4 \
       -DKALDI_FBANK_DIR=/workspace/1_third_party/kaldi_native_fbank
-    cmake --build x-asr/cpp/build-aarch64 --target x_asr_cli -j'"$JOBS"'
+    cmake --build x-asr/cpp/build-aarch64 --target x_asr x_asr_cli sdk_example -j'"$JOBS"'
   '

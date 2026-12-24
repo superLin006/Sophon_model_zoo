@@ -16,8 +16,12 @@ namespace {
 void PrintUsage(const char* prog) {
   std::cerr
       << "usage: " << prog
-      << " --model-dir <dir> --tokens <tokens.txt> [--buckets 263,519,1031]"
-         " [--dev 0] [--list <wav_list.txt> | <input.wav>]\n";
+      << " --model-dir <dir> --tokens <tokens.txt> [--buckets 263,519,1031]\n"
+         "       [--decoding-method auto|greedy_search|modified_beam_search]"
+         " [--beam-size 4]\n"
+         "       [--hotwords-file <file> | --hotwords \"词1:2.5,词2:2.0\"]"
+         " [--hotwords-score 1.5]\n"
+         "       [--dev 0] [--list <wav_list.txt> | <input.wav>]\n";
 }
 
 bool FileExists(const std::string& path) {
@@ -63,6 +67,11 @@ int main(int argc, char** argv) {
   std::string tokens_path;
   std::string list_path;
   std::string buckets_csv;
+  std::string decoding_method = "auto";
+  std::string hotwords_file;
+  std::string hotwords_inline;
+  int beam_size = 4;
+  float hotwords_score = 1.5f;
   std::vector<std::string> wavs;
   int dev_id = 0;
 
@@ -74,6 +83,16 @@ int main(int argc, char** argv) {
       tokens_path = argv[++i];
     } else if (arg == "--buckets" && i + 1 < argc) {
       buckets_csv = argv[++i];
+    } else if (arg == "--decoding-method" && i + 1 < argc) {
+      decoding_method = argv[++i];
+    } else if (arg == "--beam-size" && i + 1 < argc) {
+      beam_size = std::stoi(argv[++i]);
+    } else if (arg == "--hotwords-file" && i + 1 < argc) {
+      hotwords_file = argv[++i];
+    } else if (arg == "--hotwords" && i + 1 < argc) {
+      hotwords_inline = argv[++i];
+    } else if (arg == "--hotwords-score" && i + 1 < argc) {
+      hotwords_score = std::stof(argv[++i]);
     } else if (arg == "--list" && i + 1 < argc) {
       list_path = argv[++i];
     } else if (arg == "--dev" && i + 1 < argc) {
@@ -139,6 +158,16 @@ int main(int argc, char** argv) {
   cfg.joiner_bmodel = model_dir + "/x_asr_joiner_f16.bmodel";
   cfg.tokens_path = tokens_path;
   cfg.dev_id = dev_id;
+  cfg.decoding_method = decoding_method;
+  cfg.beam_size = beam_size;
+  cfg.hotwords_file = hotwords_file;
+  cfg.hotwords_score = hotwords_score;
+  if (!hotwords_inline.empty()) {
+    for (char& c : hotwords_inline) {
+      if (c == ',') c = '\n';
+    }
+    cfg.hotwords_text = hotwords_inline;
+  }
 
   xasr::XAsrEngine engine;
   std::string error;
@@ -154,7 +183,9 @@ int main(int argc, char** argv) {
   for (size_t i = 0; i < loaded.size(); ++i) {
     std::cerr << (i ? "," : "") << loaded[i];
   }
-  std::cerr << "] in " << std::fixed << std::setprecision(1) << load_ms << " ms\n";
+  std::cerr << "] decoding=" << decoding_method
+            << " hotwords=" << engine.HotwordCount()
+            << " in " << std::fixed << std::setprecision(1) << load_ms << " ms\n";
 
   xasr::Frontend frontend;
   for (const auto& wav_path : wavs) {

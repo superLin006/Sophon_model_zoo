@@ -14,8 +14,10 @@ x-asr/
 │   └── gen_bmodels.sh                  # TPU-MLIR v1.28.1 W8BF16 (default) / BF16 conversion script
 ├── cpp/
 │   ├── CMakeLists.txt
-│   ├── build.sh                        # Cross-build via sophon-cross-build
-│   └── src/{main,x_asr_frontend,x_asr_engine}.{h,cpp}
+│   ├── build.sh                        # Cross-build libx_asr.so + x_asr_cli + sdk_example
+│   ├── src/{main,x_asr_frontend,x_asr_engine,context_graph}.{h,cpp}
+│   ├── examples/sdk_example.cpp        # C++ SDK runtime hotword demo
+│   └── tests/test_context_graph.cpp    # Host-only Aho-Corasick unit test
 ├── assets/                             # Ignored: downloaded tar/ONNX/test_wavs
 ├── models/BM1684X/                     # Ignored: compiled bmodels
 └── deliver_x_asr_bm1684x_w8bf16.tar.gz # Ignored: converted bmodel + CLI bundle for deployment
@@ -66,20 +68,39 @@ bash x-asr/cpp/build.sh
 - `W8BF16` delivers **95/100** exact match on real-world meeting/interview/far-field audio (`zh_meeting` 59/60 CER 0.07%, `en_interview` 20/20 CER 0.00%, `itc_505` 16/20 CER 1.13%), while `W4*` degrades on far-field `itc_505` (5.8%–6.2% CER) for only ~1 ms extra speed.
 - `test_wavs/0.wav` (10.05 s zh/en mixed, `W8BF16`): `enc=66.4ms`, `total=196.8ms`, `RTF=0.0196`, `nan=0`.
 
-## Usage
+## Usage (CLI & C++ SDK + Hotwords)
+
+- **Default (`decoding_method="auto"`, no hotwords)**: uses Greedy Search with zero extra overhead.
+- **Hotwords enabled (`--hotwords` / `--hotwords-file` or `SetHotwords()`)**: automatically switches to `modified_beam_search` with an Aho-Corasick `ContextGraph` (no `.bmodel` retraining or reconversion required; runtime hotword updates need no model reload).
 
 ```bash
-# Single 10s W8BF16 bucket (auto-discovered):
-./x_asr_cli --model-dir models --tokens tokens.txt --list wavs.list
+# Single 10s W8BF16 bucket (auto-discovered, greedy):
+./x_asr_cli --model-dir models --tokens tokens.txt input.wav
+
+# Enable hotwords (inline or file, optional :score per phrase):
+./x_asr_cli --model-dir models --tokens tokens.txt \
+  --hotwords "一般现在时:2.5,李海腾:2.5" --beam-size 4 input.wav
+./x_asr_cli --model-dir models --tokens tokens.txt \
+  --hotwords-file hotwords.txt --hotwords-score 1.5 --beam-size 4 --list wavs.list
+
+# C++ SDK demo (links lib/libx_asr.so):
+./examples/sdk_example models tokens.txt input.wav "一般现在时 :2.5"
 ```
+
+### Hotword Verification on BM1684X (`W8BF16`, `beam_size=4`, `decoder`/`joiner` batch=1)
+
+| Clip | Greedy (no hotwords) | Hotwords (`ContextGraph` + beam 4) | Result |
+|---|---|---|---|
+| `0.wav` (10.05s bilingual, unrelated) | 197.9 ms / RTF 0.0197 | 610.5 ms / RTF 0.0607 | **Exact match (zero false trigger)** |
+| `3.wav` (8.83s, hotword `一般现在时:2.5`) | 183.0 ms (`一般现代时`) | 548.5 ms / RTF 0.0621 (`一般现在时`) | **Corrected** |
+| `li_haiteng.wav` (4.74s real meeting, `李海腾:2.5`) | 132.9 ms (`林海腾`) | 339.4 ms / RTF 0.0716 (`李海腾`) | **Corrected** |
 
 ## Delivery Bundle
 
-The slimmed **single ~10s (`1031`) `W8BF16` deployment archive** is packaged locally as `deliver_x_asr_bm1684x_w8bf16.tar.gz` (**161 MB**, SHA-256 `ce38740039c306fa490dfa489175a489076a1051fdf2fa7328f6c914025bfd1c`, ignored by Git):
+The slimmed **single ~10s (`1031`) `W8BF16` CLI + C++ SDK archive** is packaged locally as `deliver_x_asr_bm1684x_w8bf16.tar.gz` (**161 MB**, SHA-256 `579a48fda0a95a00db6091b03b34b0e60416c45b42c91b8e8871957708fad25a`, ignored by Git):
 
-- `x_asr_encoder_1031_w8bf16.bmodel`
-- `x_asr_decoder_f16.bmodel`
-- `x_asr_joiner_f16.bmodel`
-- `tokens.txt`
-- `x_asr_cli` (aarch64 BMRuntime binary)
-- `README_DELIVER.txt`
+- `x_asr_cli` (aarch64 CLI, rpath auto-loads `lib/libx_asr.so`)
+- `lib/libx_asr.so` + `include/{x_asr_engine,x_asr_frontend}.h` (C++ SDK with dynamic hotwords & `TranscribePcm`)
+- `examples/{sdk_example.cpp,sdk_example}`
+- `models/x_asr_encoder_1031_w8bf16.bmodel`, `models/x_asr_decoder_f16.bmodel`, `models/x_asr_joiner_f16.bmodel`
+- `tokens.txt`, `README_DELIVER.txt`
