@@ -38,8 +38,9 @@
 | **Moonshine streaming-small** | F16 | 280MB（enc 109M + dec 171M） | — | **RTF 0.045**，296ms | `0.wav` 6.6s，27 decode 步 | 单条，feat 14.3ms + infer 282ms；`8k.wav` 4.8s → 206ms / RTF 0.043 | 见 `moonshine/README.md` |
 | Moonshine streaming-small | F32 | 548MB（enc 220M + dec 352M） | — | RTF 0.099，653ms | 同上 | 单条，feat 14.4ms + infer 639ms；`8k.wav` → 457ms / RTF 0.095 | 见 `moonshine/README.md` |
 | **Zipformer**（流式双语 Transducer） | F16 | 67MB（enc 44M + joiner 12M + dec 11M） | — | **warm RTF 0.0410**；首轮 RTF 0.0636–0.2264 | 8 条（6 条官方 WAV + 2 条中英补充），3.9–17.6s；warm 数据为 17.6s 样本各 5 次 | warm 与首轮分列；chunk P50/P95 = 35.98/37.71 ms；**8/8 token 序列与 Python Sail 完全一致** | 2026-09-03 |
-| **X-ASR**（离线无标点双语 Transducer，单 10s 桶交付） ⭐ | enc **BF16** + dec/joiner **F16** | 332MB（enc 311M + dec 11M + joiner 9.9M） | **352.2MB** | **均值 100.0ms / RTF 0.0461**（10.05s 中英混合 198.6ms / **RTF 0.0198**） | 21 条评测集 + 实录会议/访谈音频（6.8–10.05s） | 不含加载（0.72s）；**21/21 exact、`nan=0`**；6.8–8.2s 实录 RTF 0.0217–0.0237 | 2026-12-22 |
-| X-ASR（3 桶自动路由：`263,519,1031`） | enc **BF16** + dec/joiner **F16** | 921MB（enc 292M+297M+311M + dec/joiner） | ~953.4MB | **均值 56.5ms / RTF 0.0257**（P50/P95 = 53.0/71.1ms） | 同上 | 不含加载（1.71s）；**21/21 exact、`nan=0`**；短指令优先走 263/519 桶 | 2026-12-22 |
+| **X-ASR**（离线无标点双语 Transducer，单 10s 桶交付） ⭐ | enc **W8BF16 (g64)** + dec/joiner **F16** | **202MB**（enc 180.8M + dec 11M + joiner 9.9M） | **221.2MB** | 21 条均值 98.3ms / **RTF 0.0453**（10.05s 中英混合 196.8ms / **RTF 0.0196**） | 25 条评测集 + 100 条真实会议/访谈/远场音频 | 不含加载（520ms）；**25/25 零差异**；100 条 **95/100 一致、CER 0.25%**（`nan=0`） | 2026-12-24 |
+| X-ASR（单 10s 桶基线） | enc BF16 + dec/joiner F16 | 332MB（enc 311M + dec 11M + joiner 9.9M） | 352.2MB | 21 条均值 99.4ms / RTF 0.0458（10.05s 197.7ms / RTF 0.0197） | 同上 | 不含加载（728ms）；21/21 exact、`nan=0` | 2026-12-22 |
+| X-ASR（3 桶自动路由：`263,519,1031`） | enc BF16 + dec/joiner F16 | 921MB（enc 292M+297M+311M + dec/joiner） | ~953.4MB | 均值 56.5ms / RTF 0.0257（P50/P95 = 53.0/71.1ms） | 21 条评测集 | 不含加载（1.71s）；21/21 exact、`nan=0` | 2026-12-22 |
 | Zipformer | F32 | — | — | warm RTF 0.0513 | 同上 | chunk P50/P95 = 45.07/46.55 ms；F16 token 与 F32 ORT 完全一致 | 2026-09-03 |
 | **Qwen3-ASR-0.6B** | W8BF16 | 942MB 单文件 | NPU heap 净占 ~1.1GB | **RTF 中位数 0.161**，decode 64–65 tok/s | 13 条有效多语种音频（中/英/日/德/法/西），13/13 | 受控多轮中位数；不取单次最低值 | 2026-08-18 |
 | Qwen3-ASR-0.6B | W4F16 g64 | 646MB 单文件 | 同上 | **RTF 中位数 0.128**，decode 64–65 tok/s | 同上，13/13 | 同上；60 网络合并为单 bmodel | 2026-08-18 |
@@ -51,7 +52,7 @@
 - **SenseVoice vs Whisper turbo**：SenseVoice RTF 0.0095（~105× 实时）、内存小，但只做识别 + 语种/情感/事件标签，无翻译，适合实时识别主力。Whisper turbo 多语言转录精度高，约 2.8×~4× 实时；W4F16 与 F16 端到端持平且逐字无损、省 65% 内存，**turbo 一律推荐 W4F16**。
 - **Moonshine** 介于两者之间：轻量英文流式 ASR，10s 固定输入，F16 约 22× 实时、模型仅 280MB，适合内存受限场景的英文转写。超过 10s 需外部切段（`test_data/1.wav` 16.7s 超上限，未验证）。
 - **Zipformer** 的 RTF 必须区分 warm 与首轮：首轮含三网首次运行与 BMRuntime 调度，显著高于 warm。历史上根 README 与知识库出现过的「RTF 0.024–0.071」**无测量出处**（2026-07-31 进入根 README 时即为裸结论，后被知识库转抄），已按上表实测值替换。
-- **X-ASR**（`sherpa-onnx-x-asr-zipformer-transducer-zh-en-2026-06-03`，离线无标点）：上游 encoder 含 95 处 `out_proj` `+inf` Softplus 常量，经有限形式 `Relu(z) + Log(1 + Exp(-Abs(z)))` 重写并以 BF16 编译后，`nan=0`（31 条测试音频全部通过）。当前默认仅交付单 `1031` 桶（~10s 窗口，压缩包 ~241MB），兼顾内存（352.2MB DevMem）与长句完整度。
+- **X-ASR**（`sherpa-onnx-x-asr-zipformer-transducer-zh-en-2026-06-03`，离线无标点）：上游 encoder 含 95 处 `out_proj` `+inf` Softplus 常量，经有限形式 `Relu(z) + Log(1 + Exp(-Abs(z)))` 重写后，`nan=0`。2026-12-24 通过 `gen_w8bf16_qtable.py` 保留 87 个 `K/N<64` 小矩阵乘为 BF16、其余 352 个主干 `MatMul` 量化为 **`W8BF16 (g64)`**：相对 BF16 体积 -41.9%、总 DevMem 降为 221.2MB（省 131MB）、加载提速 28.5%，25 条评测零差异、100 条真实会议/访谈/远场 CER 仅 **0.25%**（远场 `itc_505` 1.13%；对照 `W4BF16` 远场劣化至 5.83%，已弃用）。当前默认交付单 `1031` 桶 `W8BF16` 压缩包（161MB）。
 - **Qwen3-ASR** 三个档位的 RTF 口径不同，不可横向直接比较：W8BF16 / W4F16 是受控多轮中位数，W4BF16 只有逐条单次结果。旧版此处标注的「W4BF16 RTF 0.10」**无出处**，已删除。`long_60s.wav` / `long_60s_sil.wav`（57.6s / 58.6s）超出 encoder 30s 硬上限，**属预期失败，不计入回归**。
 
 ---

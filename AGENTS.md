@@ -80,7 +80,7 @@ docker exec sophon-tpumlir-v128 bash /workspace/HY-MT/compile/compile_w4bf16_g64
 BOARD_IP=<board_ip> bash <model>/deploy_to_board.sh [--test]   # 上传 bmodel/资产/二进制/测试音频，可选上板执行
 ```
 
-- **QwenLLM 的部署入口是 `QwenLLM/scripts/deploy_to_board.sh`**（无顶层 `deploy_to_board.sh`）；**X-ASR** 以自包含交付包 `x-asr/deliver_x_asr_bm1684x_bf16.tar.gz`（含单 `1031` 桶 + `x_asr_cli`）分发；其余 10 个模型都在顶层
+- **QwenLLM 的部署入口是 `QwenLLM/scripts/deploy_to_board.sh`**（无顶层 `deploy_to_board.sh`）；**X-ASR** 以自包含交付包 `x-asr/deliver_x_asr_bm1684x_w8bf16.tar.gz`（含单 `1031` `W8BF16` 桶 + `x_asr_cli`）分发；其余 10 个模型都在顶层
 - 板卡：BM1684X SoC，IP 与凭据由环境变量注入（`BOARD_IP`/`BOARD_USER`/`BOARD_PORT`/`BOARD_PASS`），部署目录默认 `/data/<model>/`；凭据不写入仓库
 - **scp 大文件会静默损坏**：上传后必须 md5sum 比对本地与板卡；"板卡行为诡异"先验 md5 再怀疑代码
 - RTF 统计口径：只计特征提取 + TPU 推理，不含模型加载；输出格式 `[Timing] audio=<x>ms feat=<x>ms infer=<x>ms total=<x>ms RTF=<x>`

@@ -109,14 +109,26 @@ int main(int argc, char** argv) {
   }
 
   xasr::EngineConfig cfg;
+  auto resolve_encoder = [&](const std::string& b) -> std::string {
+    std::string w8 = model_dir + "/x_asr_encoder_" + b + "_w8bf16.bmodel";
+    if (FileExists(w8)) return w8;
+    std::string bf = model_dir + "/x_asr_encoder_" + b + "_bf16.bmodel";
+    if (FileExists(bf)) return bf;
+    return "";
+  };
   if (!buckets_csv.empty()) {
     for (const auto& b : SplitCsv(buckets_csv)) {
-      cfg.encoder_bmodels.push_back(model_dir + "/x_asr_encoder_" + b + "_bf16.bmodel");
+      std::string p = resolve_encoder(b);
+      if (p.empty()) {
+        std::cerr << "Encoder bmodel not found for bucket " << b << " in " << model_dir << "\n";
+        return 2;
+      }
+      cfg.encoder_bmodels.push_back(std::move(p));
     }
   } else {
     for (const char* b : {"263", "519", "1031"}) {
-      std::string p = model_dir + "/x_asr_encoder_" + b + "_bf16.bmodel";
-      if (FileExists(p)) cfg.encoder_bmodels.push_back(std::move(p));
+      std::string p = resolve_encoder(b);
+      if (!p.empty()) cfg.encoder_bmodels.push_back(std::move(p));
     }
   }
   if (cfg.encoder_bmodels.empty()) {

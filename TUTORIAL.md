@@ -140,7 +140,7 @@ BOARD_USER=root BOARD_PORT=22 BOARD_DIR=/data/<model> \
   bash <model>/deploy_to_board.sh
 ```
 
-**QwenLLM 的入口是 `QwenLLM/scripts/deploy_to_board.sh`**；**X-ASR** 以自包含压缩包 `deliver_x_asr_bm1684x_bf16.tar.gz`（单 `1031` 桶 + `x_asr_cli`）分发；其余 10 个模型在各自顶层目录。
+**QwenLLM 的入口是 `QwenLLM/scripts/deploy_to_board.sh`**；**X-ASR** 以自包含压缩包 `deliver_x_asr_bm1684x_w8bf16.tar.gz`（单 `1031` `W8BF16` 桶 + `x_asr_cli`）分发；其余 10 个模型在各自顶层目录。
 
 部署流程必须遵循：
 

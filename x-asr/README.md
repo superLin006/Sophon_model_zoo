@@ -10,14 +10,15 @@ x-asr/
 ├── requirements.txt                    # CPU ONNX rewrite/validation dependencies
 ├── python/
 │   ├── prepare_encoder_onnx.py         # Static-If inline + const-x Where + finite Softplus rewrite + ORT check
-│   └── gen_bmodels.sh                  # TPU-MLIR v1.28.1 BF16/F16 conversion script
+│   ├── gen_w8bf16_qtable.py            # Generates quantize_table keeping small/unaligned MatMuls (K/N<64) in BF16
+│   └── gen_bmodels.sh                  # TPU-MLIR v1.28.1 W8BF16 (default) / BF16 conversion script
 ├── cpp/
 │   ├── CMakeLists.txt
 │   ├── build.sh                        # Cross-build via sophon-cross-build
 │   └── src/{main,x_asr_frontend,x_asr_engine}.{h,cpp}
 ├── assets/                             # Ignored: downloaded tar/ONNX/test_wavs
 ├── models/BM1684X/                     # Ignored: compiled bmodels
-└── deliver_x_asr_bm1684x_bf16.tar.gz   # Ignored: converted bmodel + CLI bundle for deployment
+└── deliver_x_asr_bm1684x_w8bf16.tar.gz # Ignored: converted bmodel + CLI bundle for deployment
 ```
 
 ## Key Conversion Notes
@@ -25,16 +26,18 @@ x-asr/
 1. **Static `If` inlining**: The upstream encoder contains 44 static shape-check `If` nodes. Choosing bucket length `T` with `(T - 7) % 2 == 0 && ((T - 7) // 2) % 8 == 0` (`263`, `519`, `1031`) allows inlining all taken branches with exact shape parity while keeping short `x_lens` padding masks dynamic.
 2. **Constant-`x` `Where` rewrite**: Rewrites 57 scalar constant-`x` `Where(cond, c, y)` ops into `Cast + Sub + Mul (+ Add)` to avoid TPU-MLIR v1.28.1 `WhereBroadcast` duplicate-loc assertion (`Module.cpp:2078`).
 3. **Finite Softplus rewrite (eliminates 95 `+inf` constants)**: Replaces all 95 unstable `out_proj` Swoosh Softplus patterns `Where(Equal(Cast(Log(Add(Exp(z), 1))), +inf), z, ...)` with the universally finite form `Relu(z) + Log(1 + Exp(-Abs(z)))` and prunes dead nodes (`remaining_inf = 0`, ORT `max_abs_diff = 1.19e-05`). Verified **`nan=0` across all 31 tested WAVs** (0 skipped frames).
-4. **BF16 encoder precision**: Encoders compile with `--quantize BF16 --disable_layer_group` (2-byte weights, full FP32 exponent range); `decoder` and `joiner` remain `F16`.
-5. **Dynamic bucket CLI**: `x_asr_cli` auto-discovers available `x_asr_encoder_{263,519,1031}_bf16.bmodel` files in `--model-dir`, or accepts explicit `--buckets 1031` for single-model deployment. Also includes a defensive `!std::isfinite` frame guard.
+4. **Mixed-precision `W8BF16 (g64)` default (BF16 optional)**: 87 small/unaligned `A16MatMul` ops (`K<64` or `N<64`, such as `out_proj`/`in_proj` slices) hit `A16MatMul.cpp:274 invalid scale channel` in TPU-MLIR v1.28.1. `gen_w8bf16_qtable.py` keeps those 87 ops in `BF16` and quantizes the remaining 352 backbone `MatMul` ops to `W8BF16 (g64)` — cutting encoder file size by **41.9%** and DevMem by **38.3%** with zero degradation on 25-WAV eval and **0.25% CER** vs BF16 on 100 real-world clips. `decoder` and `joiner` remain `F16`.
+5. **Dynamic bucket CLI**: `x_asr_cli` auto-discovers available `x_asr_encoder_{263,519,1031}_w8bf16.bmodel` (falling back to `_bf16.bmodel`) in `--model-dir`, or accepts explicit `--buckets 1031` for single-model deployment. Also includes a defensive `!std::isfinite` frame guard.
 
 ## Conversion & Build
 
 ```bash
 # Inside sophon-tpumlir-v128 (/workspace -> Sophon_model_zoo)
-bash x-asr/python/gen_bmodels.sh
-# Or build a single 10s bucket:
+bash x-asr/python/gen_bmodels.sh                  # default: W8BF16 (g64)
+# Build a single 10s W8BF16 bucket:
 BUCKETS="1031" BUILD_DEC_JOIN=0 bash x-asr/python/gen_bmodels.sh
+# Or build legacy BF16 baseline:
+QUANT=BF16 BUCKETS="1031" bash x-asr/python/gen_bmodels.sh
 
 # Cross-compile standalone BMRuntime CLI (aarch64)
 bash x-asr/cpp/build.sh
@@ -44,35 +47,37 @@ bash x-asr/cpp/build.sh
 
 | File | File Size | Device Mem | Input / Output |
 |---|---|---|---|
-| `x_asr_encoder_263_bf16.bmodel` | 292 MB | 294.3 MB | `[1,263,80] f32, [1] i32 → [1,64,512] f32, [1] f32` (~2.33s audio) |
-| `x_asr_encoder_519_bf16.bmodel` | 297 MB | 306.9 MB | `[1,519,80] f32, [1] i32 → [1,128,512] f32, [1] f32` (~4.89s audio) |
-| `x_asr_encoder_1031_bf16.bmodel` | 311 MB | 341.7 MB | `[1,1031,80] f32, [1] i32 → [1,256,512] f32, [1] f32` (~10.01s audio) |
-| `x_asr_decoder_f16.bmodel` | 11 MB | 5.5 MB | `[1,2] i32 → [1,512] f32` |
-| `x_asr_joiner_f16.bmodel` | 9.9 MB | 4.9 MB | `[1,512] f32, [1,512] f32 → [1,5000] f32` |
+| `x_asr_encoder_1031_w8bf16.bmodel` (delivery default) | **180.8 MiB** | **210.8 MiB** | `[1,1031,80] f32, [1] i32 → [1,256,512] f32, [1] f32` (~10.01s audio) |
+| `x_asr_encoder_1031_bf16.bmodel` (baseline) | 311.0 MiB | 341.7 MiB | same |
+| `x_asr_encoder_263_bf16.bmodel` | 292 MiB | 294.3 MiB | `[1,263,80] f32, [1] i32 → [1,64,512] f32, [1] f32` (~2.33s audio) |
+| `x_asr_encoder_519_bf16.bmodel` | 297 MiB | 306.9 MiB | `[1,519,80] f32, [1] i32 → [1,128,512] f32, [1] f32` (~4.89s audio) |
+| `x_asr_decoder_f16.bmodel` | 11 MiB | 5.5 MiB | `[1,2] i32 → [1,512] f32` |
+| `x_asr_joiner_f16.bmodel` | 9.9 MiB | 4.9 MiB | `[1,512] f32, [1,512] f32 → [1,5000] f32` |
 
-| Mode | Total NPU Mem | Load Time | 21-Eval Exact | Avg Latency | P50 / P95 | Avg RTF |
-|---|---|---|---|---|---|---|
-| 3-bucket (`263,519,1031`) | ~953.4 MB | 1.71 s | **21/21** (`nan=0`) | **56.5 ms** | 53.0 / 71.1 ms | **0.0257** |
-| Single-bucket (`1031` only) | ~352.2 MB | 0.72 s | **21/21** (`nan=0`) | **100.0 ms** | 101.2 / 105.6 ms | **0.0461** |
+### Quantization A/B on BM1684X (`T=1031`, `g64`, 87 small ops kept BF16/F16)
 
-- 6.8–8.2 s real Chinese meeting/interview WAVs (`bucket=1031`): `enc=68ms`, `total=161–179ms`, `RTF=0.0217–0.0237`, `nan=0`.
-- `test_wavs/0.wav` (10.05 s zh/en mixed): `198.6ms`, `RTF=0.0198`, `nan=0`.
+| Mode | Encoder File | DevMem | Load | 25-WAV Exact | 100-Clip Exact | 100-Clip CER vs BF16 | `itc_505` (20) CER vs BF16 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `BF16` (baseline) | 311.0 MiB | 341.7 MiB | 727.6 ms | 25/25 | 100/100 | 0.00% | 0.00% |
+| **`W8BF16` (selected)** | **180.8 MiB** | **210.8 MiB** | **520.4 ms** | **25/25** | **95/100** | **0.25%** | **1.13%** |
+| `W4BF16` | 112.2 MiB | 142.2 MiB | 406.6 ms | 24/25 | 68/100 | 2.44% | 5.83% |
+| `W4F16` | 112.2 MiB | 142.2 MiB | 401.0 ms | 24/25 | 70/100 | 2.54% | 6.16% |
+
+- `W8BF16` delivers **95/100** exact match on real-world meeting/interview/far-field audio (`zh_meeting` 59/60 CER 0.07%, `en_interview` 20/20 CER 0.00%, `itc_505` 16/20 CER 1.13%), while `W4*` degrades on far-field `itc_505` (5.8%–6.2% CER) for only ~1 ms extra speed.
+- `test_wavs/0.wav` (10.05 s zh/en mixed, `W8BF16`): `enc=66.4ms`, `total=196.8ms`, `RTF=0.0196`, `nan=0`.
 
 ## Usage
 
 ```bash
-# Multi-bucket auto-select (fastest for short commands):
+# Single 10s W8BF16 bucket (auto-discovered):
 ./x_asr_cli --model-dir models --tokens tokens.txt --list wavs.list
-
-# Single 10s bucket (lowest NPU memory):
-./x_asr_cli --model-dir models --tokens tokens.txt --buckets 1031 --list wavs.list
 ```
 
 ## Delivery Bundle
 
-The slimmed **single ~10s (`1031`) deployment archive** is packaged locally as `deliver_x_asr_bm1684x_bf16.tar.gz` (~241 MB, SHA-256 `e0317343f1988fc2c027886d4d240e3b80c610ae59e8d1b6b0cab287cbb22a06`, ignored by Git):
+The slimmed **single ~10s (`1031`) `W8BF16` deployment archive** is packaged locally as `deliver_x_asr_bm1684x_w8bf16.tar.gz` (**161 MB**, SHA-256 `ce38740039c306fa490dfa489175a489076a1051fdf2fa7328f6c914025bfd1c`, ignored by Git):
 
-- `x_asr_encoder_1031_bf16.bmodel`
+- `x_asr_encoder_1031_w8bf16.bmodel`
 - `x_asr_decoder_f16.bmodel`
 - `x_asr_joiner_f16.bmodel`
 - `tokens.txt`
