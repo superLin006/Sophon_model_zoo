@@ -1,6 +1,6 @@
 # QwenLLM — BM1684X 意图识别
 
-Qwen3-0.6B dispatch 模型用于语音助手意图识别（ASR 文本 → action + params JSON）。**当前正式交付档为 `v95e-soup` / W8BF16 / seq2048**；其他 v95、v95c、v95d 变体保留用于质量对比，不作为默认部署目标。
+Qwen3-0.6B dispatch 模型用于语音助手意图识别（ASR 文本 → action + params JSON）。**当前正式交付权重已演进至 `v11`（`Qwen3-0.6B-dispatch-v11` / W8BF16 / seq2048，BM1684X 实板 VMC 已验证）**；脚本默认靶标与 10 用例吞吐基准仍沿用 `v95e-soup`（W8BF16 / seq2048），其他历史变体保留用于质量对比。
 
 性能数据登记在 [`PERF_SUMMARY.md` 第三节](../PERF_SUMMARY.md)。
 
@@ -53,7 +53,7 @@ bash QwenLLM/compile/compile_v95e.sh
 `QwenLLM/models/BM1684X/qwen3_0.6b_dispatch_v95e_soup_w8bf16_seq2048.bmodel`（772MB）。
 中间产物落 `compile/tmp/`。可用 `QWEN_MODEL_DIR` / `SEQ_LEN` / `QUANTIZE` / `OUT_DIR` / `TPUMLIR_CONTAINER` 覆盖。
 
-脚本要求公共 TPU-MLIR 容器已启动，并且**权重目录必须位于仓库内**（脚本会把宿主路径映射成容器内的 `/workspace/QwenLLM/...`；`run_docker.sh` 只创建 `/workspace` 这一个挂载）：
+脚本要求公共 TPU-MLIR 容器已启动，并且**权重目录必须位于仓库内**（脚本会把宿主路径映射成容器内的 `/workspace/QwenLLM/...`；`run_docker.sh` 只创建 `/workspace` 这一个挂载）。编译 `v11` 时直接覆盖环境变量即可，例如：`QWEN_MODEL_DIR=QwenLLM/Qwen3-0.6B-dispatch-v11 BMODEL_NAME=qwen3_0.6b_dispatch_v11_w8bf16_seq2048.bmodel bash QwenLLM/compile/compile_v95e.sh`。
 
 ```bash
 ./3_docker/build_tpumlir.sh

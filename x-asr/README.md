@@ -7,6 +7,7 @@ BM1684X deployment of `sherpa-onnx-x-asr-zipformer-transducer-zh-en-2026-06-03` 
 ```text
 x-asr/
 ├── configs/tokens.txt                  # Tracked runtime vocabulary (5000 tokens)
+├── requirements.txt                    # CPU ONNX rewrite/validation dependencies
 ├── python/
 │   ├── prepare_encoder_onnx.py         # Static-If inline + const-x Where + finite Softplus rewrite + ORT check
 │   └── gen_bmodels.sh                  # TPU-MLIR v1.28.1 BF16/F16 conversion script
@@ -66,3 +67,14 @@ bash x-asr/cpp/build.sh
 # Single 10s bucket (lowest NPU memory):
 ./x_asr_cli --model-dir models --tokens tokens.txt --buckets 1031 --list wavs.list
 ```
+
+## Delivery Bundle
+
+The slimmed **single ~10s (`1031`) deployment archive** is packaged locally as `deliver_x_asr_bm1684x_bf16.tar.gz` (~241 MB, SHA-256 `e0317343f1988fc2c027886d4d240e3b80c610ae59e8d1b6b0cab287cbb22a06`, ignored by Git):
+
+- `x_asr_encoder_1031_bf16.bmodel`
+- `x_asr_decoder_f16.bmodel`
+- `x_asr_joiner_f16.bmodel`
+- `tokens.txt`
+- `x_asr_cli` (aarch64 BMRuntime binary)
+- `README_DELIVER.txt`

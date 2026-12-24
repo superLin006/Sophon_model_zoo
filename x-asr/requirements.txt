@@ -1,0 +1,4 @@
+# X-ASR ONNX rewrite / validation dependencies (CPU)
+onnx>=1.14
+onnxruntime>=1.16
+numpy>=1.24

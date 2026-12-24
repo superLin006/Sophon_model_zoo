@@ -69,7 +69,7 @@ Qwen3-ASR 使用 Python 3.11。QwenLLM 的 Safetensors 转换在 TPU-MLIR 容器
 
 ### 路线 A：PyTorch/外部 ONNX → bmodel
 
-适用于 Whisper、SenseVoice、Moonshine、Zipformer、ChatTTS、VITS，以及 Qwen3-TTS / Eureka-Audio 的非 LLM 部件：
+适用于 Whisper、SenseVoice、Moonshine、Zipformer、X-ASR、ChatTTS、VITS，以及 Qwen3-TTS / Eureka-Audio 的非 LLM 部件：
 
 ```text
 PyTorch 或上游 ONNX
@@ -111,7 +111,7 @@ models/BM1684X/ 最终 bmodel
 
 | 风格 | 模型 | 调用方式 |
 |---|---|---|
-| A：脚本自己起 docker 并挂载仓库 | whisper、sensevoice、moonshine、zipformer、chatTTS、vits-melo-tts-zh_en、Eureka-Audio、Qwen3-ASR、Qwen3-TTS | 宿主机仓库根目录 `bash <model>/cpp/build.sh`（部分模型接受 `host` / `cross` / `install` 参数，见其 README） |
+| A：脚本自己起 docker 并挂载仓库 | whisper、sensevoice、moonshine、zipformer、x-asr、chatTTS、vits-melo-tts-zh_en、Eureka-Audio、Qwen3-ASR、Qwen3-TTS | 宿主机仓库根目录 `bash <model>/cpp/build.sh`（部分模型接受 `host` / `cross` / `install` 参数，见其 README） |
 | B：脚本只在容器内运行，不起 docker | **QwenLLM、HY-MT** | `docker exec sophon-cross-build bash -lc 'cd <容器内路径>/<model>/cpp && ./build.sh'` |
 
 > ⚠️ 风格 B 的模型若在宿主机直接执行：宿主没装交叉编译器时报错退出（安全）；宿主装了（如 WSL gcc 15）则**编译成功但产物不可上板**。上板前用 `file <binary>` 确认输出含 `ARM aarch64`。
@@ -140,7 +140,7 @@ BOARD_USER=root BOARD_PORT=22 BOARD_DIR=/data/<model> \
   bash <model>/deploy_to_board.sh
 ```
 
-**QwenLLM 的入口是 `QwenLLM/scripts/deploy_to_board.sh`**，其余 10 个模型在各自顶层目录。
+**QwenLLM 的入口是 `QwenLLM/scripts/deploy_to_board.sh`**；**X-ASR** 以自包含压缩包 `deliver_x_asr_bm1684x_bf16.tar.gz`（单 `1031` 桶 + `x_asr_cli`）分发；其余 10 个模型在各自顶层目录。
 
 部署流程必须遵循：
 

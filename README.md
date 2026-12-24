@@ -12,10 +12,11 @@ Sophon BM1684X 平台深度学习模型移植工作区，基于 SDK-23.09 LTS SP
 | [SenseVoice Small](sensevoice/README.md) | 语音识别 + 情感/事件（CTC） | **F16** | RTF 0.0095，~54ms（5.6s 音频），约 105× 实时；F16 与 F32 结果逐字一致 | ✅ 完成 |
 | [Moonshine](moonshine/README.md) | 语音识别（轻量流式 ASR，streaming-small） | **F16** | RTF 0.045，296ms（6.6s 音频，27 decode 步）；10s 固定输入，超长按需切段 | ✅ 完成 |
 | [Zipformer](zipformer/README.md) | 流式中英双语语音识别（Transducer） | **F16** | warm RTF 0.0410、首轮 0.0636–0.2264；8/8 token 序列与 Python Sail 完全一致 | ✅ 完成 |
+| [X-ASR](x-asr/README.md) | 离线无标点中英双语语音识别（Zipformer2 Transducer） | encoder **BF16** + dec/joiner **F16** | 单 10s 桶（`1031`）交付 352.2MB DevMem、21/21 exact `nan=0`、RTF 0.0198–0.0461；3 桶均值 56.5ms / RTF 0.0257 | ✅ 完成 |
 | [ChatTTS](chatTTS/README.md) | 文本转语音（自回归 GPT + DVAE + Vocos） | GPT **INT4** + decoder/vocos **BF16** | RTF 0.533（非流式）/ 0.59（流式），TTFA ~980ms，70/70 RTF<1 | ✅ 完成 |
 | [VITS-MeloTTS](vits-melo-tts-zh_en/README.md) | 文本转语音（中英双语，L=256 / T_mel=1024 三段式） | **F16** | 中文 256 token：RTF 0.0278（10.83s）；中英混合 256 token：RTF 0.0267（11.60s） | ✅ L=256 长文本通过 |
 | [Eureka-Audio](Eureka-Audio/README.md) | 音频指令分类（whisper encoder + Qwen3-1.7B，端到端） | whisper **F16** + qwen3 **W4BF16** | 端到端 ~2.3s/条；准确率 **5-6/9**（ChatTTS 长指令集，与原版 PyTorch GPU 基线持平） | ⚠️ **bmodel 产物在，运行时资产与源权重已缺失，当前不可部署、不可复现** |
-| [QwenLLM](QwenLLM/README.md) | LLM 意图识别（Qwen3-0.6B dispatch，v95 系列） | **W8BF16** / seq2048 | v95e-soup 为交付候选：prefill ~485ms、decode ~45 tok/s（2026-09-03 板卡） | ✅ 完成 |
+| [QwenLLM](QwenLLM/README.md) | LLM 意图识别（Qwen3-0.6B dispatch，当前 `v11`） | **W8BF16** / seq2048 | 当前交付 **`v11`**（BM1684X 实板 VMC 已验证）；`v95e-soup` 保留为 2026-09-03 基准（prefill ~485ms、decode ~45 tok/s） | ✅ 完成 |
 | [Qwen3-ASR](Qwen3-ASR/README.md) | 语音识别 + 语种识别（30 语种 + 22 中文方言，LLM 类） | **W4F16 g64** 单文件 646MB（W8BF16 942MB 为精度基线） | 13/13 有效多语种音频；RTF 中位数 0.128（W8BF16 0.161）；decode 64–65 tok/s；流式 Final 与离线逐字一致 | ✅ 完成 |
 | [Qwen3-TTS](Qwen3-TTS/README.md) | 文本转语音（12Hz 流式 codec，多音色/多语言，0.6B） | talker **W4F16 g64**（W8BF16 为保守回退）+ CP F32/cache F16 + codec F16 | 54 条 batch **54/54**，加权 RTF 1.818（W8BF16 1.900）；`en_03`、`zh_03` 两条已知音质异常 | ✅ 完成 |
 | [HY-MT](HY-MT/README.md) | 机器翻译（HY-MT1.5-1.8B，中英/日中/中日等多语对） | **W8BF16** / seq512 | 61/61 用例通过，prefill ~205ms、decode 22.2–24.0 tok/s；W4BF16 g64 为速度档（34.41 tok/s，质量偏移明显） | ✅ 完成 |
@@ -44,6 +45,7 @@ Sophon_model_zoo/
 ├── sensevoice/               # SenseVoice Small 移植
 ├── moonshine/                # Moonshine streaming-small 移植（轻量流式 ASR，F32/F16）
 ├── zipformer/                # Zipformer 流式中英双语 ASR（103 帧窗口 / 96 帧步进，C++ BMRuntime CLI）
+├── x-asr/                    # X-ASR 离线无标点中英双语 ASR（BF16 encoder，10s 单桶交付，C++ CLI）
 ├── chatTTS/                  # ChatTTS 移植（纯 bmruntime C++，支持流式；Python/SAIL 支持参考音频克隆）
 ├── vits-melo-tts-zh_en/      # VITS-MeloTTS 中英双语移植（三段式）
 ├── Eureka-Audio/             # 音频指令分类（whisper encoder + Qwen3-1.7B，Python·sail + C++）
@@ -118,6 +120,7 @@ docker build -t sophon-cross-build -f 3_docker/Dockerfile.cross-build 3_docker
 - [sensevoice/README.md](sensevoice/README.md)
 - [moonshine/README.md](moonshine/README.md)
 - [zipformer/README.md](zipformer/README.md)（流式中英双语 Transducer）
+- [x-asr/README.md](x-asr/README.md)（离线无标点中英双语 Transducer，BF16 单/多桶 CLI）
 - [chatTTS/README.md](chatTTS/README.md)（含 [cpp/README.md](chatTTS/cpp/README.md)、[python/README.md](chatTTS/python/README.md)）
 - [vits-melo-tts-zh_en/README.md](vits-melo-tts-zh_en/README.md)
 - [Eureka-Audio/README.md](Eureka-Audio/README.md)

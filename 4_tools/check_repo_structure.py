@@ -16,6 +16,7 @@ MODELS = (
     "sensevoice",
     "vits-melo-tts-zh_en",
     "whisper",
+    "x-asr",
     "zipformer",
 )
 SKIP_PARTS = {
@@ -80,14 +81,19 @@ def check_layout(root, tracked):
             "cpp/build.sh",
             "models",
         ]
-        required.append("test_audios" if name == "Eureka-Audio" else "test_data")
+        if name == "Eureka-Audio":
+            required.append("test_audios")
+        elif name == "x-asr":
+            required.append("configs")
+        else:
+            required.append("test_data")
         required.append("scripts" if name == "QwenLLM" else "python")
         for item in required:
             path = model / item
             if not path.exists():
                 report("ERROR", rel(path, root), "缺少统一目录或入口")
                 errors += 1
-        if not (model / "deploy_to_board.sh").exists() and name != "QwenLLM":
+        if not (model / "deploy_to_board.sh").exists() and name not in {"QwenLLM", "x-asr"}:
             report("ERROR", name, "缺少 deploy_to_board.sh")
             errors += 1
 

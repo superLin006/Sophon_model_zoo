@@ -22,8 +22,8 @@ QwenLLM/Qwen3-4B-AWQ/
 QwenLLM/Qwen3-0.6B/
 QwenLLM/Qwen3-1.7B/
 QwenLLM/models/
-# QwenLLM：dispatch 定制权重整包（7×1.2G，含顶层散落的 tokenizer 文件）
-QwenLLM/Qwen3-0.6B-dispatch-v95*/
+# QwenLLM：dispatch 定制权重整包（含顶层散落的 tokenizer 文件）
+QwenLLM/Qwen3-0.6B-dispatch-*/
 QwenLLM/added_tokens.json
 QwenLLM/chat_template.jinja
 QwenLLM/tokenizer.json
@@ -94,14 +94,17 @@ tensor_location.json
 Eureka-Audio/compile/tmp/
 Qwen3-ASR/compile/tmp/
 Qwen3-TTS/compile/tmp/
+QwenLLM/compile/tmp/
+vits-melo-tts-zh_en/compile/tmp/
 
 # IDE
 .vscode/
 .idea/
 
-# OS
+# OS & core dumps
 .DS_Store
 Thumbs.db
+core.[0-9]*
 
 # Qwen3-ASR：HF 标准权重目录（重命名版）+ llm_convert 编译目录（bmodel 已忽略）
 Qwen3-ASR/models_llm_std/
