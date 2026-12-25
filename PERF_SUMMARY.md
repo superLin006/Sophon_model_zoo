@@ -1,7 +1,7 @@
 # Sophon BM1684X 性能与验收汇总
 
 > **平台**：Sophon BM1684X，SoC 模式（6GB DDR / 9070MB TPU DevMem），SophonSDK v23.09 LTS-SP4，TPU-MLIR v1.28.1
-> **最后更新**：2026-12-24（各行的测试日期见「测试日期」列，本文件不代表单一时间点的快照）
+> **最后更新**：2026-12-25（各行的测试日期见「测试日期」列，本文件不代表单一时间点的快照）
 > **本文件是仓库唯一的正式性能数据源。** 各模型 README 只保留逐条原始结果与已知限制，凡与本文件冲突以本文件为准；新增数据必须同时补齐下表要求的六项标注。
 
 ## 数据登记要求
@@ -52,7 +52,7 @@
 - **SenseVoice vs Whisper turbo**：SenseVoice RTF 0.0095（~105× 实时）、内存小，但只做识别 + 语种/情感/事件标签，无翻译，适合实时识别主力。Whisper turbo 多语言转录精度高，约 2.8×~4× 实时；W4F16 与 F16 端到端持平且逐字无损、省 65% 内存，**turbo 一律推荐 W4F16**。
 - **Moonshine** 介于两者之间：轻量英文流式 ASR，10s 固定输入，F16 约 22× 实时、模型仅 280MB，适合内存受限场景的英文转写。超过 10s 需外部切段（`test_data/1.wav` 16.7s 超上限，未验证）。
 - **Zipformer** 的 RTF 必须区分 warm 与首轮：首轮含三网首次运行与 BMRuntime 调度，显著高于 warm。历史上根 README 与知识库出现过的「RTF 0.024–0.071」**无测量出处**（2026-07-31 进入根 README 时即为裸结论，后被知识库转抄），已按上表实测值替换。
-- **X-ASR**（`sherpa-onnx-x-asr-zipformer-transducer-zh-en-2026-06-03`，离线无标点）：上游 encoder 含 95 处 `out_proj` `+inf` Softplus 常量，经有限形式 `Relu(z) + Log(1 + Exp(-Abs(z)))` 重写后，`nan=0`。2026-12-24 通过 `gen_w8bf16_qtable.py` 保留 87 个 `K/N<64` 小矩阵乘为 BF16、其余 352 个主干 `MatMul` 量化为 **`W8BF16 (g64)`**：相对 BF16 体积 -41.9%、总 DevMem 降为 221.2MB（省 131MB）、加载提速 28.5%，25 条评测零差异、100 条真实会议/访谈/远场 CER 仅 **0.25%**（远场 `itc_505` 1.13%；对照 `W4BF16` 远场劣化至 5.83%，已弃用）。同日新增 `ContextGraph` + `modified_beam_search` 热词与 `libx_asr.so` C++ SDK：无热词零开销（`0.wav` 197.9ms / RTF 0.0197），开启热词 `beam_size=4` 后（`decoder`/`joiner` batch=1）`0.wav` 610.5ms / RTF 0.0607（零误触发），实测纠偏 `一般现代时→一般现在时`、`林海腾→李海腾`。当前默认交付单 `1031` 桶 `W8BF16` CLI+SDK 压缩包（161MB）。
+- **X-ASR**（`sherpa-onnx-x-asr-zipformer-transducer-zh-en-2026-06-03`，离线无标点）：上游 encoder 含 95 处 `out_proj` `+inf` Softplus 常量，经有限形式 `Relu(z) + Log(1 + Exp(-Abs(z)))` 重写后，`nan=0`。2026-12-24 通过 `gen_w8bf16_qtable.py` 保留 87 个 `K/N<64` 小矩阵乘为 BF16、其余 352 个主干 `MatMul` 量化为 **`W8BF16 (g64)`**：相对 BF16 体积 -41.9%、总 DevMem 降为 221.2MB（省 131MB）、加载提速 28.5%，25 条评测零差异、100 条真实会议/访谈/远场 CER 仅 **0.25%**（远场 `itc_505` 1.13%；对照 `W4BF16` 远场劣化至 5.83%，已弃用）。同日新增 `ContextGraph` + `modified_beam_search` 热词与 `libx_asr.so` C++ SDK：无热词零开销（`0.wav` 197.9ms / RTF 0.0197），开启热词 `beam_size=4` 后（`decoder`/`joiner` batch=1）`0.wav` 610.5ms / RTF 0.0607（零误触发），实测纠偏 `一般现代时→一般现在时`、`林海腾→李海腾`。当前默认交付单 `1031` 桶 `W8BF16` **开箱即用整合包** `deliver_x_asr_bm1684x_w8bf16.tar.gz`（**174MB**，SHA-256 `a287d16a…`，内置 `itc_ai/sherpa-onnx` @ `91881f7e` 预编译 `asr-server` + Silero VAD + `libsherpa-onnx-*.so` + `libx_asr.so` + `x_asr_cli` + 零依赖 `test_ws_client.py`）。BM1684X 1× 实时 WebSocket 推流实测：整机内存仅 **391MB / 5106MB (7%)**，`2pass-online` 强制 Greedy 流畅零卡顿，`2pass-offline` 定稿无热词 78–115ms / 动态与静态热词 267–345ms（纠正 `一般现在时`、`李海腾`，`0.wav` 零误触发）。
 - **Qwen3-ASR** 三个档位的 RTF 口径不同，不可横向直接比较：W8BF16 / W4F16 是受控多轮中位数，W4BF16 只有逐条单次结果。旧版此处标注的「W4BF16 RTF 0.10」**无出处**，已删除。`long_60s.wav` / `long_60s_sil.wav`（57.6s / 58.6s）超出 encoder 30s 硬上限，**属预期失败，不计入回归**。
 
 ---

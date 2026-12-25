@@ -20,7 +20,7 @@ x-asr/
 │   └── tests/test_context_graph.cpp    # Host-only Aho-Corasick unit test
 ├── assets/                             # Ignored: downloaded tar/ONNX/test_wavs
 ├── models/BM1684X/                     # Ignored: compiled bmodels
-└── deliver_x_asr_bm1684x_w8bf16.tar.gz # Ignored: converted bmodel + CLI bundle for deployment
+└── deliver_x_asr_bm1684x_w8bf16.tar.gz # Ignored: all-in-one out-of-the-box BM1684X bundle (WS + SDK + CLI)
 ```
 
 ## Key Conversion Notes
@@ -95,12 +95,20 @@ bash x-asr/cpp/build.sh
 | `3.wav` (8.83s, hotword `一般现在时:2.5`) | 183.0 ms (`一般现代时`) | 548.5 ms / RTF 0.0621 (`一般现在时`) | **Corrected** |
 | `li_haiteng.wav` (4.74s real meeting, `李海腾:2.5`) | 132.9 ms (`林海腾`) | 339.4 ms / RTF 0.0716 (`李海腾`) | **Corrected** |
 
-## Delivery Bundle
+## Delivery Bundle (Out-of-the-Box All-in-One)
 
-The slimmed **single ~10s (`1031`) `W8BF16` CLI + C++ SDK archive** is packaged locally as `deliver_x_asr_bm1684x_w8bf16.tar.gz` (**161 MB**, SHA-256 `579a48fda0a95a00db6091b03b34b0e60416c45b42c91b8e8871957708fad25a`, ignored by Git):
+The finalized **single ~10s (`1031`) `W8BF16` all-in-one BM1684X archive** is packaged locally as `deliver_x_asr_bm1684x_w8bf16.tar.gz` (**174 MB / 181,874,372 bytes**, SHA-256 `a287d16ab9559a488159c4c9c3c386e46861987104f8663753dc7abd32ad300b`, ignored by Git). Verified out-of-the-box on BM1684X with `unset LD_LIBRARY_PATH`:
 
+- `start_ws_server.sh` + `asr-server` (prebuilt from `itc_ai/sherpa-onnx` `itc` @ `91881f7e`: real-time WebSocket + Silero VAD + forced-greedy `2pass-online` + 3-way hotwords)
+- `lib/{libsherpa-onnx-c-api.so,libsherpa-onnx-cxx-api.so,libonnxruntime.so,libx_asr.so}` + `include/{sherpa-onnx/c-api/,x-asr/}`
+- `models/x-asr/{x_asr_encoder_1031_w8bf16,x_asr_decoder_f16,x_asr_joiner_f16}.bmodel`, `tokens.txt`, `hotwords.txt.example`
+- `models/vad/silero_vad.onnx`
 - `x_asr_cli` (aarch64 CLI, rpath auto-loads `lib/libx_asr.so`)
-- `lib/libx_asr.so` + `include/{x_asr_engine,x_asr_frontend}.h` (C++ SDK with dynamic hotwords & `TranscribePcm`)
-- `examples/{sdk_example.cpp,sdk_example}`
-- `models/x_asr_encoder_1031_w8bf16.bmodel`, `models/x_asr_decoder_f16.bmodel`, `models/x_asr_joiner_f16.bmodel`
-- `tokens.txt`, `README_DELIVER.txt`
+- `examples/{test_ws_client.py,x_asr_sophon.json,sdk_example.cpp,sdk_example}`
+- `test_wavs/{0.wav,3.wav}`, `README.md`
+
+BM1684X 1× real-time WebSocket streaming verification (`100 ms` PCM chunks, system memory **`391 MB / 5106 MB (7%)`**):
+
+- No hotwords (`2pass-online` enabled): `0.wav` 7 partials + 5 VAD finals (`78.1–92.2 ms`), `3.wav` 6 partials + final (`114.8 ms`, RTF `0.0332`).
+- Dynamic JSON hotwords (`["一般现在时 :2.5", "李海腾 :2.5"]`, `2pass-online` forced Greedy): `3.wav` corrected `一般现代时 → 一般现在时` (`267.3 ms`, RTF `0.0773`); `li_haiteng.wav` (4.74s real meeting) matched `李海腾` (`344.4 ms`, RTF `0.0708`); `0.wav` zero false triggers (`117.3–173.8 ms`).
+- Static `--hotwords_file` verified identically (`267.1 ms` / `344.7 ms`).
